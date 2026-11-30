@@ -152,6 +152,12 @@ filewrite(struct file *f, uint64 addr, int n)
     // and 2 blocks of slop for non-aligned writes.
     int max = ((MAXOPBLOCKS - 1 - 1 - 2) / 2) * BSIZE;
     int i = 0;
+    uint off = 0;
+
+    // wlock keeps a multi-chunk write in one piece. ilock can't do that:
+    // begin_op may wait for an op whose process is waiting for this ilock.
+    // So wlock must be taken before begin_op.
+    acquiresleep(&f->ip->wlock);
     while (i < n) {
       int n1 = n - i;
       if (n1 > max)
@@ -159,8 +165,16 @@ filewrite(struct file *f, uint64 addr, int n)
 
       begin_op();
       ilock(f->ip);
-      if ((r = writei(f->ip, 1, addr + i, f->off, n1)) > 0)
-        f->off += r;
+      // Later chunks of an append use the local off, because a reader
+      // sharing this struct file can move f->off between chunks.
+      if (!f->append)
+        off = f->off;
+      else if (i == 0)
+        off = f->ip->size;
+      if ((r = writei(f->ip, 1, addr + i, off, n1)) > 0) {
+        off += r;
+        f->off = off;
+      }
       iunlock(f->ip);
       end_op();
 
@@ -170,6 +184,7 @@ filewrite(struct file *f, uint64 addr, int n)
       }
       i += r;
     }
+    releasesleep(&f->ip->wlock);
     ret = (i == n ? n : -1);
   } else {
     panic("filewrite");

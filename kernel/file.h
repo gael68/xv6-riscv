@@ -3,6 +3,7 @@ struct file {
   int ref; // reference count
   char readable;
   char writable;
+  char append;       // O_APPEND: every write goes to the current end
   struct pipe *pipe; // FD_PIPE
   struct inode *ip;  // FD_INODE and FD_DEVICE
   uint off;          // FD_INODE
@@ -18,6 +19,7 @@ struct inode {
   uint dev;              // Device number
   uint inum;             // Inode number
   int ref;               // Reference count
+  struct sleeplock wlock; // serializes whole writes and O_TRUNC; take before begin_op
   struct sleeplock lock; // protects everything below here
   int valid;             // inode has been read from disk?
 

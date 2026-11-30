@@ -180,14 +180,21 @@ struct {
   struct inode inode[NINODE];
 } itable;
 
+// Held for the whole of every rename. Only rename changes a directory's
+// "..", so while it is held the shape of the directory tree is fixed:
+// ancestor walks stay valid, and two renames can't build a cycle together.
+struct sleeplock renamelock;
+
 void
 iinit()
 {
   int i = 0;
 
   initlock(&itable.lock, "itable");
+  initsleeplock(&renamelock, "rename");
   for (i = 0; i < NINODE; i++) {
     initsleeplock(&itable.inode[i].lock, "inode");
+    initsleeplock(&itable.inode[i].wlock, "inode write");
   }
 }
 
